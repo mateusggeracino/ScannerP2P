@@ -25,6 +25,10 @@
     </header>
 
     <section class="dash-section">
+        <ExecutionPanel />
+    </section>
+
+    <section class="dash-section">
         <div class="price-grid">
             <PriceCard Source="@MarketSources.UsdOfficial"
                        Label="Dólar oficial (USD/BRL)"
@@ -35,9 +39,9 @@
                        Icon="bi-coin"
                        CompareSource="@MarketSources.UsdOfficial"
                        ShowPctVsCompare="true" />
-            <PriceCard Source="@MarketSources.OkxP2P"
-                       Label="USDT P2P (média top 5)"
-                       Icon="bi-people"
+            <PriceCard Source="@MarketSources.MercadoBitcoinSpot"
+                       Label="USDT Spot (Mercado Bitcoin)"
+                       Icon="bi-bank"
                        CompareSource="@MarketSources.UsdOfficial"
                        ShowPctVsCompare="true" />
         </div>
@@ -72,7 +76,7 @@
     </section>
 
     <section class="dash-section">
-        <P2POffersTable />
+        <DestinationRanking />
     </section>
 
     <section class="dash-section">

@@ -78,7 +78,7 @@
                 var diff = (snapshot.Price - cmp.Price) / cmp.Price * 100m;
                 var sign = diff >= 0 ? "+" : "";
                 _metaLine1 = $"{sign}{diff.ToString("F2", System.Globalization.CultureInfo.InvariantCulture).Replace('.', ',')}% vs USD oficial";
-                _highlight = diff > 1.5m && Source == MarketSources.OkxP2P;
+                _highlight = diff > 1.5m && Source == MarketSources.MercadoBitcoinSpot;
             }
         }
         else

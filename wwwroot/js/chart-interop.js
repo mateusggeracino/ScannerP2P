@@ -93,3 +93,40 @@
     }
     window.scannerFeed = { scrollBottom };
 })();
+
+(function () {
+    function attention() {
+        // beep curto via WebAudio + título piscando
+        try {
+            const ctx = new (window.AudioContext || window.webkitAudioContext)();
+            const o = ctx.createOscillator();
+            const g = ctx.createGain();
+            o.connect(g); g.connect(ctx.destination);
+            o.type = 'sine'; o.frequency.value = 880;
+            g.gain.value = 0.0001;
+            o.start();
+            g.gain.exponentialRampToValueAtTime(0.15, ctx.currentTime + 0.02);
+            g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.5);
+            o.stop(ctx.currentTime + 0.55);
+            setTimeout(() => {
+                const o2 = ctx.createOscillator();
+                const g2 = ctx.createGain();
+                o2.connect(g2); g2.connect(ctx.destination);
+                o2.type = 'sine'; o2.frequency.value = 1320;
+                g2.gain.value = 0.0001;
+                o2.start();
+                g2.gain.exponentialRampToValueAtTime(0.15, ctx.currentTime + 0.02);
+                g2.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.5);
+                o2.stop(ctx.currentTime + 0.55);
+            }, 250);
+        } catch (e) { /* user didn't interact yet, audio blocked */ }
+
+        const original = document.title;
+        let count = 0;
+        const blink = setInterval(() => {
+            document.title = (count++ % 2 === 0) ? "⚡ AÇÃO REQUERIDA — " + original : original;
+            if (count > 20) { clearInterval(blink); document.title = original; }
+        }, 700);
+    }
+    window.scannerExec = { attention };
+})();

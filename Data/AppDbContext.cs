@@ -10,6 +10,7 @@ public class AppDbContext : DbContext
     public DbSet<MarketSnapshot> MarketSnapshots => Set<MarketSnapshot>();
     public DbSet<P2POffer> P2POffers => Set<P2POffer>();
     public DbSet<Opportunity> Opportunities => Set<Opportunity>();
+    public DbSet<Execution> Executions => Set<Execution>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -37,6 +38,26 @@ public class AppDbContext : DbContext
             e.Property(x => x.EstimatedProfitBRL).HasConversion<double>();
             e.Property(x => x.MaxVolumeBRL).HasConversion<double>();
             e.Property(x => x.MerchantCompletionRate).HasConversion<double?>();
+        });
+
+        modelBuilder.Entity<Execution>(e =>
+        {
+            e.HasIndex(x => x.StartedAt);
+            e.Property(x => x.State).HasConversion<string>();
+            e.Property(x => x.SpotPriceAtStart).HasConversion<double>();
+            e.Property(x => x.P2PPriceAtStart).HasConversion<double>();
+            e.Property(x => x.ExpectedSpreadPercent).HasConversion<double>();
+            e.Property(x => x.ExpectedProfitBRL).HasConversion<double>();
+            e.Property(x => x.CapitalBRL).HasConversion<double>();
+            e.Property(x => x.BuyPriceExecuted).HasConversion<double?>();
+            e.Property(x => x.QtyUsdtBought).HasConversion<double?>();
+            e.Property(x => x.BuyFeeBRL).HasConversion<double?>();
+            e.Property(x => x.WithdrawFeeUsdt).HasConversion<double?>();
+            e.Property(x => x.ActualP2PPrice).HasConversion<double?>();
+            e.Property(x => x.ActualProfitBRL).HasConversion<double?>();
+            e.Property(x => x.SellPriceExecuted).HasConversion<double?>();
+            e.Property(x => x.SellFeeBRL).HasConversion<double?>();
+            e.Property(x => x.SellRevenueBRL).HasConversion<double?>();
         });
     }
 }

@@ -9,6 +9,7 @@ public class MarketStateService
     private readonly ConcurrentDictionary<string, List<MarketSnapshot>> _history = new();
     private readonly ConcurrentDictionary<int, Opportunity> _activeOpportunities = new();
     private List<P2POffer> _topOffers = new();
+    private IReadOnlyList<DestinationQuote> _destinationRanking = Array.Empty<DestinationQuote>();
     private readonly List<SpreadPoint> _spreadHistory = new();
     private readonly object _spreadLock = new();
 
@@ -35,6 +36,13 @@ public class MarketStateService
             .ToList();
 
     public IReadOnlyList<P2POffer> GetTopOffers() => _topOffers;
+    public IReadOnlyList<DestinationQuote> GetDestinationRanking() => _destinationRanking;
+
+    public void UpdateDestinationRanking(IReadOnlyList<DestinationQuote> ranking)
+    {
+        _destinationRanking = ranking;
+        OnStateChanged?.Invoke();
+    }
 
     public IReadOnlyList<SpreadPoint> GetSpreadHistory(TimeSpan window)
     {
@@ -97,3 +105,18 @@ public class MarketStateService
 }
 
 public record SpreadPoint(DateTime At, decimal SpreadPercent);
+
+public record DestinationQuote(
+    string Source,
+    decimal Bid,
+    decimal Ask,
+    decimal SpreadAtoBPercent,
+    decimal ProfitAtoBBRL,
+    decimal SpreadBtoAPercent,
+    decimal ProfitBtoABRL,
+    decimal Volume24hBRL)
+{
+    /// <summary>Melhor direção (A→B ou B→A) pelo spread. Positivo = oportunidade.</summary>
+    public decimal BestSpread => Math.Max(SpreadAtoBPercent, SpreadBtoAPercent);
+    public string BestDirection => SpreadAtoBPercent >= SpreadBtoAPercent ? "A→B" : "B→A";
+}

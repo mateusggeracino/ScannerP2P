@@ -1,0 +1,103 @@
+@using System.Globalization
+@inject MarketStateService State
+@implements IDisposable
+
+<div class="offers-card">
+    <h3 class="offers-title">🔀 Ranking bidirecional · spreads entre Binance e exchanges BR</h3>
+
+    @if (_ranking.Count == 0)
+    {
+        <div class="offers-empty">aguardando cotações dos destinos…</div>
+    }
+    else
+    {
+        <table class="offers-table rank-bidir">
+            <thead>
+                <tr>
+                    <th rowspan="2">Exchange BR</th>
+                    <th colspan="3" class="rank-dir rank-dir-ab">A→B · compra Binance, vende BR</th>
+                    <th colspan="3" class="rank-dir rank-dir-ba">B→A · compra BR, vende Binance</th>
+                    <th rowspan="2" class="offers-col-right">Vol 24h (R$)</th>
+                </tr>
+                <tr>
+                    <th>Bid BR</th>
+                    <th>Spread</th>
+                    <th>Lucro R$5k</th>
+                    <th>Ask BR</th>
+                    <th>Spread</th>
+                    <th>Lucro R$5k</th>
+                </tr>
+            </thead>
+            <tbody>
+                @{ int i = 0; }
+                @foreach (var q in _ranking)
+                {
+                    var bestDir = q.BestDirection;
+                    <tr class="@(i == 0 ? "rank-winner" : "")">
+                        <td>
+                            @if (i == 0)
+                            {
+                                <span class="rank-medal">🏆</span>
+                            }
+                            <strong>@MarketSources.Pretty(q.Source)</strong>
+                            <span class="rank-best-dir rank-best-@(bestDir == "A→B" ? "ab" : "ba")">@bestDir</span>
+                        </td>
+
+                        <td>@Format4(q.Bid)</td>
+                        <td class="@SpreadClass(q.SpreadAtoBPercent)">@FormatPct(q.SpreadAtoBPercent)%</td>
+                        <td class="@(q.ProfitAtoBBRL >= 0 ? "rank-profit-pos" : "rank-profit-neg")">@FormatProfit(q.ProfitAtoBBRL)</td>
+
+                        <td>@Format4(q.Ask)</td>
+                        <td class="@SpreadClass(q.SpreadBtoAPercent)">@FormatPct(q.SpreadBtoAPercent)%</td>
+                        <td class="@(q.ProfitBtoABRL >= 0 ? "rank-profit-pos" : "rank-profit-neg")">@FormatProfit(q.ProfitBtoABRL)</td>
+
+                        <td class="offers-col-right">@q.Volume24hBRL.ToString("N0", new CultureInfo("pt-BR"))</td>
+                    </tr>
+                    i++;
+                }
+            </tbody>
+        </table>
+        <div class="rank-legend">
+            <span>🏆 = melhor A→B (executável no bot agora)</span>
+            <span>A→B / B→A em cada linha = melhor direção daquela exchange</span>
+            <span>B→A é monitorado mas execução automática ainda não implementada</span>
+        </div>
+    }
+</div>
+
+@code {
+    private IReadOnlyList<DestinationQuote> _ranking = Array.Empty<DestinationQuote>();
+
+    protected override void OnInitialized()
+    {
+        State.OnStateChanged += HandleChange;
+        Refresh();
+    }
+
+    private async void HandleChange()
+    {
+        Refresh();
+        try { await InvokeAsync(StateHasChanged); } catch { }
+    }
+
+    private void Refresh() => _ranking = State.GetDestinationRanking();
+
+    private static string Format4(decimal v) =>
+        v.ToString("F4", CultureInfo.InvariantCulture).Replace('.', ',');
+
+    private static string FormatPct(decimal v) =>
+        v.ToString("+0.00;-0.00;0.00", CultureInfo.InvariantCulture);
+
+    private static string FormatProfit(decimal v) =>
+        v.ToString("+0.00;-0.00;0.00", CultureInfo.InvariantCulture);
+
+    private static string SpreadClass(decimal v) => v switch
+    {
+        >= 1.5m => "rank-spread-hot",
+        >= 0.5m => "rank-spread-warm",
+        >= 0m => "rank-spread-pos",
+        _ => "rank-spread-neg"
+    };
+
+    public void Dispose() => State.OnStateChanged -= HandleChange;
+}

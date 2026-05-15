@@ -1,0 +1,184 @@
+@using System.Globalization
+@using Microsoft.Extensions.Options
+@inject ExecutionStateService ExecState
+@inject ExecutionEngine Engine
+@inject IOptionsMonitor<ExecutionOptions> Opts
+@inject IJSRuntime JS
+@implements IDisposable
+
+<div class="exec-card">
+    <div class="exec-head">
+        <div class="exec-title-wrap">
+            <span class="exec-title">🤖 Execução automática</span>
+            <span class="exec-sub">
+                @if (Opts.CurrentValue.DryRun)
+                {
+                    <span class="exec-pill exec-pill-dry">DRY-RUN</span>
+                }
+                else
+                {
+                    <span class="exec-pill exec-pill-live">LIVE</span>
+                }
+                <span class="exec-faint">threshold @Format(Opts.CurrentValue.ExecutionThresholdPercent)% · capital máx R$ @Opts.CurrentValue.MaxCapitalPerTradeBRL.ToString("N0", new CultureInfo("pt-BR")) · rede @Opts.CurrentValue.WithdrawNetwork</span>
+            </span>
+        </div>
+        <div class="exec-actions">
+            @if (_active is null)
+            {
+                <button class="exec-btn @(_armed ? "exec-btn-armed" : "")" @onclick="ToggleArmed">
+                    @(_armed ? "■ DESARMAR" : "▶ ARMAR auto-exec")
+                </button>
+            }
+            else
+            {
+                <button class="exec-btn exec-btn-danger" @onclick="Cancel">cancelar</button>
+            }
+        </div>
+    </div>
+
+    @if (_active is null)
+    {
+        <div class="exec-idle">
+            @if (_armed)
+            {
+                <span class="exec-armed-pulse"></span>
+                <span>Armado. Aguardando spread ≥ @Format(Opts.CurrentValue.ExecutionThresholdPercent)% pra disparar.</span>
+            }
+            else
+            {
+                <span class="exec-faint">Desarmado. Clique em "ARMAR" pra autorizar execuções automáticas.</span>
+            }
+        </div>
+    }
+    else
+    {
+        var e = _active;
+        <div class="exec-active">
+            <div class="exec-active-head">
+                <span class="exec-active-id">#@e.Id</span>
+                <span class="exec-state exec-state-@StateClass(e.State)">@StateLabel(e.State)</span>
+                <span class="exec-faint">spread esperado @Format(e.ExpectedSpreadPercent)% · lucro est. R$ @Format(e.ExpectedProfitBRL)</span>
+            </div>
+
+            <ol class="exec-steps">
+                <li class="@StepClass(e.State, ExecutionState.Buying, ExecutionState.AwaitingFill)">
+                    <span class="exec-step-name">Comprar USDT no Spot Binance</span>
+                    @if (e.BuyPriceExecuted is { } bp)
+                    {
+                        <span class="exec-step-data">@e.QtyUsdtBought USDT @@ R$ @Format3(bp) · fee R$ @Format(e.BuyFeeBRL ?? 0)</span>
+                    }
+                </li>
+                <li class="@StepClass(e.State, ExecutionState.Withdrawing)">
+                    <span class="exec-step-name">Sacar pra OKX via @(e.WithdrawNetwork ?? "?")</span>
+                    @if (!string.IsNullOrEmpty(e.WithdrawTxId))
+                    {
+                        <span class="exec-step-data">tx @Mask(e.WithdrawTxId) · fee @Format(e.WithdrawFeeUsdt ?? 0) USDT</span>
+                    }
+                </li>
+                <li class="@StepClass(e.State, ExecutionState.AwaitingDeposit)">
+                    <span class="exec-step-name">Aguardar confirmação on-chain</span>
+                    @if (e.DepositConfirmedAt is { } dc && e.WithdrawRequestedAt is { } wr)
+                    {
+                        <span class="exec-step-data">confirmado em @((dc - wr).TotalSeconds.ToString("F0"))s</span>
+                    }
+                </li>
+                <li class="@StepClass(e.State, ExecutionState.Selling)">
+                    <span class="exec-step-name">Vender USDT no Spot Mercado Bitcoin</span>
+                    @if (e.SellPriceExecuted is { } sp)
+                    {
+                        <span class="exec-step-data">@e.QtyUsdtBought USDT @@ R$ @Format3(sp) → R$ @Format(e.SellRevenueBRL ?? 0) (fee R$ @Format(e.SellFeeBRL ?? 0))</span>
+                    }
+                </li>
+                <li class="@StepClass(e.State, ExecutionState.Completed)">
+                    <span class="exec-step-name">Concluído</span>
+                    @if (e.ActualProfitBRL is { } p)
+                    {
+                        <span class="exec-step-data">lucro real R$ @Format(p)</span>
+                    }
+                </li>
+            </ol>
+
+            @if (e.State == ExecutionState.Failed && !string.IsNullOrEmpty(e.FailureReason))
+            {
+                <div class="exec-failure">⚠ falhou: @e.FailureReason</div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private bool _armed;
+    private Execution? _active;
+    private bool _wasCompleted;
+
+    protected override void OnInitialized()
+    {
+        ExecState.OnStateChanged += HandleChange;
+        Refresh();
+    }
+
+    private async void HandleChange()
+    {
+        var prevCompleted = _wasCompleted;
+        Refresh();
+        if (!prevCompleted && _active?.State == ExecutionState.Completed)
+        {
+            try { await JS.InvokeVoidAsync("scannerExec.attention"); } catch { }
+        }
+        _wasCompleted = _active?.State == ExecutionState.Completed;
+        try { await InvokeAsync(StateHasChanged); } catch { }
+    }
+
+    private void Refresh()
+    {
+        _armed = ExecState.Armed;
+        _active = ExecState.Active;
+    }
+
+    private void ToggleArmed() => ExecState.SetArmed(!_armed);
+
+    private async Task Cancel() => await Engine.CancelAsync("cancelado pelo usuário");
+
+    private static string Format(decimal v) =>
+        v.ToString("F2", CultureInfo.InvariantCulture).Replace('.', ',');
+    private static string Format3(decimal v) =>
+        v.ToString("F3", CultureInfo.InvariantCulture).Replace('.', ',');
+    private static string Mask(string s) =>
+        s.Length <= 14 ? s : s[..8] + "…" + s[^6..];
+
+    private static string StateLabel(ExecutionState s) => s switch
+    {
+        ExecutionState.Buying => "comprando",
+        ExecutionState.AwaitingFill => "aguardando fill",
+        ExecutionState.Withdrawing => "sacando",
+        ExecutionState.AwaitingDeposit => "aguardando on-chain",
+        ExecutionState.Selling => "vendendo no MB",
+        ExecutionState.Completed => "concluído",
+        ExecutionState.Failed => "falhou",
+        ExecutionState.Cancelled => "cancelado",
+        _ => s.ToString()
+    };
+
+    private static string StateClass(ExecutionState s) => s switch
+    {
+        ExecutionState.Selling => "wait",
+        ExecutionState.Completed => "done",
+        ExecutionState.Failed => "fail",
+        ExecutionState.Cancelled => "fail",
+        _ => "run"
+    };
+
+    private static string StepClass(ExecutionState current, params ExecutionState[] thisSteps)
+    {
+        var idx = (int)current;
+        var stepIdx = (int)thisSteps[0];
+        if (current == ExecutionState.Completed && thisSteps.Contains(ExecutionState.Completed))
+            return "exec-step-done";
+        if (current == ExecutionState.Failed)
+            return idx >= stepIdx ? "" : "exec-step-done";
+        if (thisSteps.Contains(current)) return "exec-step-active";
+        return idx > stepIdx ? "exec-step-done" : "";
+    }
+
+    public void Dispose() => ExecState.OnStateChanged -= HandleChange;
+}

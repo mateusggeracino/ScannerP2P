@@ -50,8 +50,8 @@
                 <span class="opp-merchant-faint">@Opp.MerchantTotalOrders.Value.ToString("N0", new CultureInfo("pt-BR")) ordens · @Age</span>
             }
         </div>
-        <a class="opp-action" href="https://www.okx.com/p2p-markets/brl/buy-usdt" target="_blank" rel="noopener">
-            Abrir na OKX →
+        <a class="opp-action" href="https://www.mercadobitcoin.com.br/trade/USDT-BRL" target="_blank" rel="noopener">
+            Abrir Mercado Bitcoin →
         </a>
     </div>
 </div>
@@ -60,7 +60,7 @@
     [Parameter, EditorRequired] public Opportunity Opp { get; set; } = default!;
     [Parameter] public bool IsTop { get; set; }
 
-    private string RouteLabel => $"Spot Binance → P2P OKX";
+    private string RouteLabel => $"Spot Binance → Spot Mercado Bitcoin";
 
     private string TierClass => Opp.SpreadPercent switch
     {
