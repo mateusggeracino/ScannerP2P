@@ -1,0 +1,89 @@
+@using System.Globalization
+
+<div class="opp-card opp-tier-@TierClass">
+    <div class="opp-card-head">
+        <div class="opp-card-title">
+            @if (IsTop)
+            {
+                <span class="opp-tag-top">TOP</span>
+            }
+            <span class="opp-card-route">@RouteLabel</span>
+        </div>
+        <div class="opp-card-spread">+@Format(Opp.SpreadPercent)%</div>
+    </div>
+
+    <div class="opp-card-grid">
+        <div>
+            <div class="opp-metric-label">Comprar a</div>
+            <div class="opp-metric-value">R$ @Format3(Opp.BuyPrice)</div>
+        </div>
+        <div>
+            <div class="opp-metric-label">Vender a</div>
+            <div class="opp-metric-value">R$ @Format3(Opp.SellPrice)</div>
+        </div>
+        <div>
+            <div class="opp-metric-label">Lucro líq.</div>
+            <div class="opp-metric-value">R$ @Format(Opp.EstimatedProfitBRL)</div>
+        </div>
+        <div>
+            <div class="opp-metric-label">Volume máx</div>
+            <div class="opp-metric-value">R$ @Format0(Opp.MaxVolumeBRL)</div>
+        </div>
+    </div>
+
+    <div class="opp-card-foot">
+        <div class="opp-merchant">
+            @if (Opp.MerchantVerified)
+            {
+                <span class="opp-check">✓</span>
+            }
+            <span>
+                Merchant: <strong>@(Opp.MerchantName ?? "—")</strong>
+                @if (Opp.MerchantCompletionRate.HasValue)
+                {
+                    <span> · @Format(Opp.MerchantCompletionRate.Value)%</span>
+                }
+            </span>
+            @if (Opp.MerchantTotalOrders.HasValue)
+            {
+                <br />
+                <span class="opp-merchant-faint">@Opp.MerchantTotalOrders.Value.ToString("N0", new CultureInfo("pt-BR")) ordens · @Age</span>
+            }
+        </div>
+        <a class="opp-action" href="https://www.okx.com/p2p-markets/brl/buy-usdt" target="_blank" rel="noopener">
+            Abrir na OKX →
+        </a>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Opportunity Opp { get; set; } = default!;
+    [Parameter] public bool IsTop { get; set; }
+
+    private string RouteLabel => $"Spot Binance → P2P OKX";
+
+    private string TierClass => Opp.SpreadPercent switch
+    {
+        >= 2m => "hot",
+        >= 1m => "warm",
+        _ => "neutral"
+    };
+
+    private string Age
+    {
+        get
+        {
+            var s = (DateTime.UtcNow - Opp.DetectedAt).TotalSeconds;
+            return s < 60 ? $"há {s:F0}s" : $"há {s / 60:F0}min";
+        }
+    }
+
+    private static string Format(decimal v) =>
+        v.ToString("F2", CultureInfo.InvariantCulture).Replace('.', ',');
+
+    private static string Format3(decimal v) =>
+        v.ToString("F3", CultureInfo.InvariantCulture).Replace('.', ',');
+
+    private static string Format0(decimal v) =>
+        v.ToString("N0", new CultureInfo("pt-BR"));
+}

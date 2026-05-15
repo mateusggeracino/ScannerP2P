@@ -1,0 +1,142 @@
+@page "/"
+@rendermode InteractiveServer
+@using System.Globalization
+@using Microsoft.Extensions.Options
+@inject MarketStateService State
+@inject IOptionsMonitor<ScannerOptions> Options
+@implements IDisposable
+
+<PageTitle>Scanner P2P USDT</PageTitle>
+
+<div class="dash-root">
+
+    <header class="dash-header">
+        <div class="dash-header-left">
+            <h1 class="dash-title">Scanner P2P USDT</h1>
+            <div class="dash-live">
+                <span class="dash-live-dot @(_pulsing ? "pulsing" : "")"></span>
+                <span>Ao vivo · @LastUpdateLabel</span>
+            </div>
+        </div>
+        <div class="dash-header-right">
+            <button class="dash-btn" @onclick="ForceRefresh">Atualizar</button>
+            <button class="dash-btn dash-btn-secondary" disabled>Configurar</button>
+        </div>
+    </header>
+
+    <section class="dash-section">
+        <div class="price-grid">
+            <PriceCard Source="@MarketSources.UsdOfficial"
+                       Label="Dólar oficial (USD/BRL)"
+                       Icon="bi-currency-dollar"
+                       MetaPrefix="AwesomeAPI" />
+            <PriceCard Source="@MarketSources.BinanceSpot"
+                       Label="USDT spot (Binance)"
+                       Icon="bi-coin"
+                       CompareSource="@MarketSources.UsdOfficial"
+                       ShowPctVsCompare="true" />
+            <PriceCard Source="@MarketSources.OkxP2P"
+                       Label="USDT P2P (média top 5)"
+                       Icon="bi-people"
+                       CompareSource="@MarketSources.UsdOfficial"
+                       ShowPctVsCompare="true" />
+        </div>
+    </section>
+
+    <section class="dash-section">
+        <SpreadChart />
+    </section>
+
+    <section class="dash-section">
+        <div class="opps-head">
+            <h2 class="opps-title">🔥 Oportunidades ativas</h2>
+            <div class="opps-capital">capital simulado: R$ @Options.CurrentValue.SimulatedCapital.ToString("N0", new CultureInfo("pt-BR"))</div>
+        </div>
+
+        @if (_opps.Count == 0)
+        {
+            <div class="opps-empty">
+                Nenhuma oportunidade ativa. O scanner mostra cards aqui quando o spread real ultrapassa
+                <strong>@Options.CurrentValue.MinSpreadPercent.ToString("F2", CultureInfo.InvariantCulture).Replace('.', ',')%</strong>.
+            </div>
+        }
+        else
+        {
+            <div class="opps-list">
+                @foreach (var (opp, idx) in _opps.Select((o, i) => (o, i)))
+                {
+                    <OpportunityCard Opp="@opp" IsTop="@(idx == 0)" />
+                }
+            </div>
+        }
+    </section>
+
+    <section class="dash-section">
+        <P2POffersTable />
+    </section>
+
+    <section class="dash-section">
+        <ActivityFeed />
+    </section>
+
+</div>
+
+@code {
+    private IReadOnlyList<Opportunity> _opps = Array.Empty<Opportunity>();
+    private bool _pulsing;
+    private System.Threading.Timer? _pulseTimer;
+    private DateTime? _lastUpdate;
+
+    protected override void OnInitialized()
+    {
+        State.OnStateChanged += HandleStateChange;
+        Refresh();
+        _pulseTimer = new System.Threading.Timer(_ =>
+        {
+            try { InvokeAsync(StateHasChanged); } catch { }
+        }, null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
+    }
+
+    private async void HandleStateChange()
+    {
+        Refresh();
+        _pulsing = true;
+        try { await InvokeAsync(StateHasChanged); } catch { }
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(400);
+            _pulsing = false;
+            try { await InvokeAsync(StateHasChanged); } catch { }
+        });
+    }
+
+    private void Refresh()
+    {
+        _opps = State.GetActiveOpportunities();
+        _lastUpdate = State.LastUpdateUtc;
+    }
+
+    private string LastUpdateLabel
+    {
+        get
+        {
+            if (_lastUpdate is null) return "aguardando primeira coleta…";
+            var sec = (DateTime.UtcNow - _lastUpdate.Value).TotalSeconds;
+            return sec < 60
+                ? $"última atualização há {sec:F0}s"
+                : $"última atualização há {sec / 60:F0}min";
+        }
+    }
+
+    private void ForceRefresh()
+    {
+        Refresh();
+        StateHasChanged();
+    }
+
+    public void Dispose()
+    {
+        State.OnStateChanged -= HandleStateChange;
+        _pulseTimer?.Dispose();
+    }
+}

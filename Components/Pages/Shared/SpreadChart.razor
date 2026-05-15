@@ -1,0 +1,76 @@
+@using System.Globalization
+@inject MarketStateService State
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+
+<div class="chart-card">
+    <div class="chart-head">
+        <h3 class="chart-title">Spread spot → P2P (últimas @WindowLabel)</h3>
+        <div class="chart-tabs">
+            <button class="@TabClass(TimeSpan.FromHours(6))" @onclick="() => SetWindow(TimeSpan.FromHours(6))">6h</button>
+            <button class="@TabClass(TimeSpan.FromHours(24))" @onclick="() => SetWindow(TimeSpan.FromHours(24))">24h</button>
+            <button class="@TabClass(TimeSpan.FromDays(7))" @onclick="() => SetWindow(TimeSpan.FromDays(7))">7d</button>
+        </div>
+    </div>
+    <div class="chart-canvas-wrap">
+        <canvas @ref="_canvas" id="@_id"></canvas>
+    </div>
+</div>
+
+@code {
+    private ElementReference _canvas;
+    private readonly string _id = "chart-" + Guid.NewGuid().ToString("N");
+    private TimeSpan _window = TimeSpan.FromHours(6);
+    private bool _initialized;
+
+    private string WindowLabel => _window.TotalHours switch
+    {
+        <= 6 => "6h",
+        <= 24 => "24h",
+        _ => "7d"
+    };
+
+    private string TabClass(TimeSpan w) => _window == w ? "chart-tab chart-tab-active" : "chart-tab";
+
+    protected override void OnInitialized() => State.OnStateChanged += HandleStateChange;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await JS.InvokeVoidAsync("scannerChart.create", _id, _canvas);
+            _initialized = true;
+            await Push();
+        }
+    }
+
+    private async void HandleStateChange()
+    {
+        if (!_initialized) return;
+        try { await InvokeAsync(Push); } catch { }
+    }
+
+    private async Task SetWindow(TimeSpan w)
+    {
+        _window = w;
+        await Push();
+    }
+
+    private async Task Push()
+    {
+        var points = State.GetSpreadHistory(_window);
+        var labels = points.Select(p => p.At.ToLocalTime().ToString("HH:mm", CultureInfo.InvariantCulture)).ToArray();
+        var values = points.Select(p => (double)p.SpreadPercent).ToArray();
+        try
+        {
+            await JS.InvokeVoidAsync("scannerChart.update", _id, labels, values);
+        }
+        catch { }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        State.OnStateChanged -= HandleStateChange;
+        try { await JS.InvokeVoidAsync("scannerChart.destroy", _id); } catch { }
+    }
+}

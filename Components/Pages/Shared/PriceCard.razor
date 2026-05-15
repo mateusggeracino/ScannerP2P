@@ -1,0 +1,95 @@
+@inject MarketStateService State
+@implements IDisposable
+
+<div class="price-card @(_highlight ? "price-card-highlight" : "")">
+    <p class="price-card-label">
+        <i class="bi @Icon"></i>
+        <span>@Label</span>
+        @if (_highlight)
+        {
+            <span class="price-card-star" title="Spread > 1,5%">⭐</span>
+        }
+    </p>
+    <p class="price-card-value @(_highlight ? "price-card-value-hot" : "")">
+        @if (_price.HasValue)
+        {
+            <span>R$ @_price.Value.ToString("F3", System.Globalization.CultureInfo.InvariantCulture).Replace('.', ',')</span>
+        }
+        else
+        {
+            <span class="price-card-loading">—</span>
+        }
+    </p>
+    <p class="price-card-meta">
+        @if (!string.IsNullOrWhiteSpace(_metaLine1))
+        {
+            <span>@_metaLine1</span>
+            <br />
+        }
+        <span class="price-card-meta-faint">@_metaLine2</span>
+    </p>
+</div>
+
+@code {
+    [Parameter] public string Source { get; set; } = "";
+    [Parameter] public string Label { get; set; } = "";
+    [Parameter] public string Icon { get; set; } = "bi-cash-coin";
+    [Parameter] public string? CompareSource { get; set; }
+    [Parameter] public bool ShowPctVsCompare { get; set; }
+    [Parameter] public string MetaPrefix { get; set; } = "";
+
+    private decimal? _price;
+    private string _metaLine1 = "";
+    private string _metaLine2 = "";
+    private bool _highlight;
+
+    protected override void OnInitialized()
+    {
+        State.OnStateChanged += HandleStateChange;
+        UpdateValues();
+    }
+
+    private async void HandleStateChange()
+    {
+        UpdateValues();
+        try { await InvokeAsync(StateHasChanged); } catch { }
+    }
+
+    private void UpdateValues()
+    {
+        var snapshot = State.GetLatest(Source);
+        if (snapshot is null)
+        {
+            _price = null;
+            _metaLine2 = "aguardando dados…";
+            return;
+        }
+
+        _price = snapshot.Price;
+        _metaLine1 = MetaPrefix;
+
+        var ageSec = (DateTime.UtcNow - snapshot.CollectedAt).TotalSeconds;
+
+        if (ShowPctVsCompare && !string.IsNullOrEmpty(CompareSource))
+        {
+            var cmp = State.GetLatest(CompareSource);
+            if (cmp is not null && cmp.Price > 0)
+            {
+                var diff = (snapshot.Price - cmp.Price) / cmp.Price * 100m;
+                var sign = diff >= 0 ? "+" : "";
+                _metaLine1 = $"{sign}{diff.ToString("F2", System.Globalization.CultureInfo.InvariantCulture).Replace('.', ',')}% vs USD oficial";
+                _highlight = diff > 1.5m && Source == MarketSources.OkxP2P;
+            }
+        }
+        else
+        {
+            _highlight = false;
+        }
+
+        _metaLine2 = ageSec < 60
+            ? $"atualizado há {ageSec:F0}s"
+            : $"atualizado há {ageSec / 60:F0}min";
+    }
+
+    public void Dispose() => State.OnStateChanged -= HandleStateChange;
+}

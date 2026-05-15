@@ -1,0 +1,126 @@
+@using System.Globalization
+@inject ActivityLogService Activity
+@implements IDisposable
+
+<div class="feed-card">
+    <div class="feed-head">
+        <div class="feed-title-wrap">
+            <span class="feed-title">⚡ Análise ao vivo</span>
+            <span class="feed-sub">cada coleta, cada cálculo, cada decisão</span>
+        </div>
+        <div class="feed-controls">
+            <label class="feed-toggle">
+                <input type="checkbox" @bind="_autoScroll" />
+                <span>auto-scroll</span>
+            </label>
+            <label class="feed-toggle">
+                <input type="checkbox" @bind="_paused" />
+                <span>pausar</span>
+            </label>
+            <button class="feed-btn" @onclick="Clear">limpar</button>
+        </div>
+    </div>
+
+    <div class="feed-stream" @ref="_stream">
+        @if (_events.Count == 0)
+        {
+            <div class="feed-empty">aguardando primeiro evento…</div>
+        }
+        else
+        {
+            @foreach (var ev in _events)
+            {
+                <div class="feed-row feed-lvl-@LevelClass(ev.Level)">
+                    <span class="feed-time">@ev.At.ToLocalTime().ToString("HH:mm:ss.fff", CultureInfo.InvariantCulture)</span>
+                    <span class="feed-tag">@LevelTag(ev.Level)</span>
+                    <span class="feed-source">[@ev.Source]</span>
+                    <span class="feed-msg">@ev.Message</span>
+                    @if (!string.IsNullOrEmpty(ev.Detail))
+                    {
+                        <span class="feed-detail">› @ev.Detail</span>
+                    }
+                </div>
+            }
+        }
+    </div>
+</div>
+
+@code {
+    private List<ActivityEvent> _events = new();
+    private bool _paused;
+    private bool _autoScroll = true;
+    private ElementReference _stream;
+    private long _lastSeen;
+    private bool _shouldScroll;
+
+    protected override void OnInitialized()
+    {
+        Activity.OnNewEvent += HandleNew;
+        Refresh();
+    }
+
+    private async void HandleNew()
+    {
+        if (_paused) return;
+        Refresh();
+        _shouldScroll = _autoScroll;
+        try { await InvokeAsync(StateHasChanged); } catch { }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_shouldScroll)
+        {
+            _shouldScroll = false;
+            try { await JS_ScrollBottom(); } catch { }
+        }
+    }
+
+    [Inject] private IJSRuntime JS { get; set; } = default!;
+
+    private async Task JS_ScrollBottom()
+    {
+        await JS.InvokeVoidAsync("scannerFeed.scrollBottom", _stream);
+    }
+
+    private void Refresh()
+    {
+        var snap = Activity.Snapshot();
+        var visible = snap.OrderBy(e => e.Id).ToList();
+        if (visible.Count == 0) { _events = visible; return; }
+        _lastSeen = visible[^1].Id;
+        _events = visible;
+    }
+
+    private void Clear()
+    {
+        _events = new();
+        StateHasChanged();
+    }
+
+    private static string LevelClass(ActivityLevel l) => l switch
+    {
+        ActivityLevel.Probe => "probe",
+        ActivityLevel.Collected => "collected",
+        ActivityLevel.Compute => "compute",
+        ActivityLevel.Hit => "hit",
+        ActivityLevel.Miss => "miss",
+        ActivityLevel.Warn => "warn",
+        ActivityLevel.Error => "error",
+        _ => "info"
+    };
+
+    private static string LevelTag(ActivityLevel l) => l switch
+    {
+        ActivityLevel.Probe => "→ HTTP",
+        ActivityLevel.Collected => "← DATA",
+        ActivityLevel.Compute => " CALC ",
+        ActivityLevel.Hit => " HIT ✓",
+        ActivityLevel.Miss => " MISS ",
+        ActivityLevel.Warn => " WARN ",
+        ActivityLevel.Error => " ERR! ",
+        _ => " info "
+    };
+
+    public void Dispose() => Activity.OnNewEvent -= HandleNew;
+}
